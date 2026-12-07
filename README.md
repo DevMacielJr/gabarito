@@ -57,12 +57,31 @@ O projeto tem três partes:
 
 Com a opção **"Já instalei o widget"** ligada, o app oferece atualizar o widget sozinho toda vez que você bate a meta do dia.
 
-**O que o widget do foguinho mostra:**
-- 🟠 **Laranja:** meta de hoje feita ✅
-- ⚫ **Cinza:** ainda falta fazer hoje, com "⚠️ Faltam X questões"
-- 🟢 **Verde:** foguinho apagado, recomece hoje
+**Como o widget do foguinho funciona:** a cor e o humor da Capi mudam ao longo do dia, enquanto a meta não é feita.
 
-O widget vira o dia sozinho à meia-noite.
+![Prévia dos widgets](widget/previa.png)
+
+| Situação | Cor | Capi | Frase |
+|---|---|---|---|
+| Manhã (até 12h) | Verde-água | Com café ☕ | Bora praticar? |
+| Tarde (12h às 17h) | Azul | Lendo 📖 | Hora de estudar! |
+| Fim de tarde (17h às 20h) | Roxo | Olhinhos pidões | Tem 5 minutinhos? |
+| Noite (20h às 22h) | Rosa | Preocupada 💧 | Salve seu foguinho! |
+| Última hora (22h às 24h) | Vermelho | Em pânico 🔥 | Última chance! |
+| Meta feita | Laranja | Feliz, com confete | Meta de hoje feita! |
+| Foguinho apagado | Azul-noite | Dormindo 💤 | Hora de recomeçar |
+
+> As imagens da Capi são baixadas do seu site no GitHub Pages **uma única vez** e ficam guardadas no iPhone. Por isso, o Pages precisa estar ligado. Sem internet, o widget mostra só a cor.
+
+### Widgets na tela de bloqueio 🔒
+
+1. Segure o dedo na tela bloqueada e toque em **Personalizar → Tela Bloqueada**.
+2. Toque na área de widgets (abaixo do relógio) e escolha **Scriptable**.
+3. Escolha o formato:
+   - **Redondo:** anel que enche conforme você resolve as questões do dia, com o 🔥 e o número de dias.
+   - **Retangular:** Capi + "12 dias" + "Faltam 4 questões" + barrinha.
+   - **Em linha** (acima do relógio): "🔥 12 dias · faltam 4".
+4. Toque no widget e escolha o script **Gabarito**. Deixe o parâmetro vazio para o foguinho ou escreva `prova` para a contagem regressiva.
 
 ## Passo 4: widget da contagem da prova 📅
 
@@ -81,7 +100,6 @@ Os lembretes já ficam agendados quando você toca em **Atualizar widget**:
 
 **Para testar:** abra o Scriptable, toque no script **Gabarito** e escolha **"Testar notificação"**.
 
-**Widgets na tela de bloqueio (opcional):** segure a tela bloqueada, toque em **Personalizar → Tela Bloqueada**, adicione um widget do **Scriptable** e escolha o script `Gabarito`.
 
 ---
 
