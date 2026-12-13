@@ -141,7 +141,7 @@ Salve a planilha como CSV no app Arquivos e use **Ajustes → Importar arquivo .
 | 🔥 Foguinho | Bater a **meta diária** (5 a 50 questões) acende o dia. Dias seguidos aumentam a sequência. |
 | 🧊 Protetor | A cada 7 dias seguidos você ganha 1 (máximo 2). Se faltar um dia, ele salva o foguinho sozinho. |
 | ⭐ XP | 10 por acerto, 5 por acerto numa repetição e +10 por lição perfeita. |
-| ❤️ Vidas | 5 vidas. Cada erro em lição custa 1, e você recupera 1 a cada 30 minutos. Dá para desligar em Ajustes. |
+| ❤️ Vidas | 10 vidas. Cada erro em lição custa 1, e você recupera 1 a cada 30 minutos. Dá para desligar em Ajustes. |
 | 🔁 Caderno de erros | Toda questão errada volta em 1, 3, 7 e 15 dias. Revisar não gasta vidas e devolve vidas. |
 | 📊 Perfil | Calendário do foguinho, acertos por matéria e conquistas. |
 

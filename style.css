@@ -285,3 +285,51 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
 @keyframes flame-in{from{transform:scale(.2);opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:360px){.stat{padding:6px 5px;font-size:15px}.brand span{display:none}}
+
+/* ---------- ícones em linha (estilo B) ---------- */
+.si{width:1.15em;height:1.15em;flex:none;vertical-align:-0.2em;display:inline-block}
+.stat{gap:5px}
+.stat .si{width:22px;height:22px}
+.xp{color:#B88600}
+.goal-flame{filter:none;opacity:1;color:#C9CDD3;font-size:0}
+.goal-flame .si{width:38px;height:38px}
+.goal-flame.on{color:var(--orange)}
+.exam-chip .si{width:20px;height:20px}
+.banner .si{width:22px;height:22px;color:var(--blue)}
+.banner .x .si,.l-top .x .si{width:22px;height:22px}
+.unit-guide{display:grid;place-items:center;color:#fff}
+.unit-guide .si{width:22px;height:22px}
+.node .si{width:32px;height:32px;stroke-width:2.6}
+.node.locked .si{width:26px;height:26px}
+.trophy{color:#fff;filter:none}
+.trophy .si{width:32px;height:32px}
+.trophy:not(.won){color:#B5B5B5}
+.nav .ic .si{width:24px;height:24px}
+.btn .si{width:20px;height:20px}
+.group h3{display:flex;align-items:center;gap:8px}
+.group h3 .si{width:20px;height:20px;color:var(--blue)}
+.tg span .si{width:18px;height:18px;margin-right:4px;color:var(--muted)}
+.tile b{display:flex;align-items:center;gap:6px}
+.tile b .si{width:20px;height:20px}
+.badge-c .bi{font-size:0;display:grid;place-items:center;height:36px}
+.badge-c .bi .si{width:32px;height:32px}
+.badge-c.on .bi{color:var(--gold-d)}
+.badge-c.off .bi{color:#B5B8BE;filter:none;opacity:1}
+.wday i .si{width:16px;height:16px;stroke-width:3}
+.alts.ce .big{font-size:0}
+.alts.ce .big .si{width:34px;height:34px}
+.alts.ce .alt:first-child .big{color:var(--green)}
+.alts.ce .alt:last-child .big{color:var(--red)}
+.fb-title .si{width:24px;height:24px}
+.l-hearts{display:flex;align-items:center;gap:4px}
+.l-hearts .si{width:20px;height:20px}
+.retry-tag .si,.combo .si{width:15px;height:15px}
+.rtile b{display:flex;align-items:center;justify-content:center;gap:5px}
+.rtile b .si{width:18px;height:18px}
+.big-flame{font-size:0;color:var(--orange)}
+.big-flame .si{width:110px;height:110px;stroke-width:1.6}
+.big-flame.sm .si{width:72px;height:72px}
+.big-ic{color:var(--blue);display:grid;place-items:center}
+.big-ic.red{color:var(--red)}
+.big-ic .si{width:52px;height:52px;stroke-width:1.8}
+.si.inl{width:16px;height:16px}
