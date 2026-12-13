@@ -2,7 +2,7 @@
    Tudo fica salvo no próprio iPhone (localStorage). Sem servidor, sem custo. */
 'use strict';
 {
-const LESSON_SIZE = 5, MAX_HEARTS = 10, HEART_MIN = 30, XP_Q = 10, XP_RETRY = 5, XP_PERFECT = 10;
+const LESSON_SIZE = 5, MAX_HEARTS = 20, HEART_MIN = 30, XP_Q = 10, XP_RETRY = 5, XP_PERFECT = 10;
 const MAX_FREEZES = 2;
 const SCRIPT_NAME = 'Gabarito'; // nome do script no app Scriptable
 const UNIT_COLORS = [['#2BB673','#1E9158'],['#2F9BFF','#1777D1'],['#9B5DE5','#7A3FC4'],['#FF9F1C','#D97F00'],['#F15BB5','#C93A92'],['#00BBA7','#00917F']];
@@ -36,7 +36,7 @@ const brDate = k => { const [y, m, d] = k.split('-'); return d + '/' + m + '/' +
 function defaultState() {
   return {
     xp: 0, days: {}, done: {}, wrong: {}, hearts: MAX_HEARTS, heartsAt: Date.now(),
-    heartsV2: true, freezes: 0, bestStreak: 0, perfect: 0, lessons: 0, totalQ: 0, totalC: 0, bySubject: {},
+    heartsV3: true, freezes: 0, bestStreak: 0, perfect: 0, lessons: 0, totalQ: 0, totalC: 0, bySubject: {},
     since: dkey(), onboarded: false, hideInstall: false, lastSheetSync: '',
     settings: { goal: 10, hour: 20, exam: '', examName: '', hearts: true, sound: true, widget: false, sheetUrl: '' }
   };
@@ -772,7 +772,7 @@ async function init() {
   if (saved) { S = Object.assign(defaultState(), saved); S.settings = Object.assign(defaultState().settings, saved.settings || {}); }
   const qs = store.get('questions', null);
   if (Array.isArray(qs) && qs.length) setQuestions(qs); else await loadDefaultQuestions();
-  if (!S.heartsV2) { S.hearts = MAX_HEARTS; S.heartsAt = Date.now(); S.heartsV2 = true; save(); }
+  if (!S.heartsV3) { S.hearts = MAX_HEARTS; S.heartsAt = Date.now(); S.heartsV3 = true; save(); }
   regenHearts(); applyFreezes(); render();
   if (S.settings.sheetUrl && S.lastSheetSync !== dkey() && navigator.onLine !== false) importFromSheet(S.settings.sheetUrl, true);
   if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js'); } catch (e) {} }
