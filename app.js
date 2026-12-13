@@ -4,7 +4,7 @@
 {
 const LESSON_SIZE = 5, MAX_HEARTS = 20, HEART_MIN = 30, XP_Q = 10, XP_RETRY = 5, XP_PERFECT = 10;
 const MAX_FREEZES = 2;
-const BANK_VERSION = 2, SIM_SEC_PER_Q = 180, WEEK_XP = 50;
+const BANK_VERSION = 3, SIM_SEC_PER_Q = 180, WEEK_XP = 50;
 const SCRIPT_NAME = 'Gabarito'; // nome do script no app Scriptable
 const UNIT_COLORS = [['#2BB673','#1E9158'],['#2F9BFF','#1777D1'],['#9B5DE5','#7A3FC4'],['#FF9F1C','#D97F00'],['#F15BB5','#C93A92'],['#00BBA7','#00917F']];
 const OFFSETS = [0, 48, 72, 48, 0, -48, -72, -48];
@@ -40,7 +40,7 @@ function defaultState() {
     heartsV3: true, freezes: 0, bestStreak: 0, perfect: 0, lessons: 0, totalQ: 0, totalC: 0, bySubject: {},
     byTopic: {}, sims: [], week: {}, claimed: {}, updatedAt: 0, bankVersion: 0, customQuestions: false,
     since: dkey(), onboarded: false, hideInstall: false, lastSheetSync: '',
-    settings: { goal: 10, hour: 20, exam: '', examName: '', hearts: true, sound: true, widget: false, sheetUrl: '', theme: 'auto' }
+    settings: { goal: 10, hour: 20, exam: '', examName: '', hearts: true, sound: true, widget: false, sheetUrl: '', theme: 'auto', bank: 'ibge' }
   };
 }
 let S = defaultState();
@@ -237,7 +237,7 @@ async function importFromSheet(url, silent) {
 
 async function loadDefaultQuestions() {
   if (window.GAB_EMBEDDED_CSV) { setQuestions(questionsFromCSV(window.GAB_EMBEDDED_CSV).qs); return; }
-  try { const r = await fetch('questoes.csv'); if (r.ok) setQuestions(questionsFromCSV(await r.text()).qs); } catch (e) {}
+  try { const r = await fetch(S && S.settings.bank === 'geral' ? 'questoes-geral.csv' : 'questoes.csv', { cache: 'no-store' }); if (r.ok) setQuestions(questionsFromCSV(await r.text()).qs); } catch (e) {}
 }
 
 /* ---------- trilha ---------- */
@@ -488,9 +488,10 @@ function trainHTML() {
   const fq = filterQs(), sims = S.sims.slice(0, 5);
   return `<section class="page"><h2>Treinar</h2>
   <div class="group"><h3>${I('clock')} Simulado</h3><p>Prova cronometrada com questões misturadas. A correção só aparece no final, como no dia da prova. Não gasta vidas.</p>
+    ${provaOk() ? `<button class="btn prova-btn" data-act="sim-prova">${I('trophy')}<span>PROVA COMPLETA ${esc(PROVA.nome.toUpperCase())}<small>${PROVA.partes.map(([m, k]) => k + ' ' + (m === 'Língua Portuguesa' ? 'Português' : m === 'Conhecimentos Técnicos' ? 'Técnicos' : m)).join(' + ')} · ${PROVA.horas} horas</small></span></button>` : ''}
     <div class="chips">${[30, 60, 120].map(n => `<button class="chip" data-act="sim-start" data-n="${n}" ${Q.length < n ? 'disabled' : ''}>${n} questões</button>`).join('')}</div>
     <p style="font-size:13px!important">${Q.length < 30 ? `Você tem ${Q.length} questões; o simulado precisa de pelo menos 30.` : `3 minutos por questão · ${Q.length} questões no seu banco.`}</p>
-    ${sims.length ? `<div class="sim-hist"><b>Últimos simulados</b>${sims.map(x => `<div class="sim-h"><span>${brDate(x.at)}</span><small>${x.c}/${x.n} · ${fmtTime(x.secs)}</small><b style="color:${x.c / x.n >= .7 ? 'var(--green)' : x.c / x.n >= .5 ? 'var(--orange)' : 'var(--red)'}">${Math.round(x.c / x.n * 100)}%</b></div>`).join('')}</div>` : ''}</div>
+    ${sims.length ? `<div class="sim-hist"><b>Últimos simulados</b>${sims.map(x => `<div class="sim-h"><span>${brDate(x.at)}</span><small>${x.c}/${x.n} · ${fmtTime(x.secs)}</small>${x.model ? '<i class="sim-tag">prova</i>' : ''}<b style="color:${x.c / x.n >= .7 ? 'var(--green)' : x.c / x.n >= .5 ? 'var(--orange)' : 'var(--red)'}">${Math.round(x.c / x.n * 100)}%</b></div>`).join('')}</div>` : ''}</div>
 
   <div class="group"><h3>${I('sliders')} Treino personalizado</h3><p>Escolha exatamente o que quer treinar.</p>
     <div class="fgrid">${opt('f-materia', 'Matéria', uniq(Q.map(q => q.materia)), F.materia)}${opt('f-assunto', 'Assunto', uniq(Q.filter(q => !F.materia || q.materia === F.materia).map(q => q.assunto)), F.assunto)}
@@ -573,6 +574,9 @@ function settingsHTML() {
     <button class="btn small blue" data-act="save-exam">SALVAR DATA</button></div>
 
   <div class="group"><h3>${I('file')} Minhas questões</h3><p>${Q.length} questões · ${T.units.length} ${plural(T.units.length, 'matéria', 'matérias')} · ${T.lessons.length} lições de até ${LESSON_SIZE} questões.</p>
+    <div class="fl"><span>Banco pronto do app</span></div>
+    <div class="chips">${[['ibge', 'IBGE Recenseador'], ['geral', 'Geral (outros concursos)']].map(([v, l]) => `<button class="chip ${!S.customQuestions && (s.bank || 'ibge') === v ? 'on' : ''}" data-act="bank" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="fl"><span>Ou use as suas questões</span></div>
     <input class="field" id="sheetUrl" inputmode="url" placeholder="Cole o link da planilha do Google" value="${esc(s.sheetUrl)}">
     <button class="btn small" data-act="sheet">${I('link')} IMPORTAR DA PLANILHA</button>
     <label class="btn small ghost">${I('file')} IMPORTAR ARQUIVO .CSV<input type="file" accept=".csv,.txt,text/csv,text/plain" id="csvFile" hidden></label>
@@ -771,8 +775,12 @@ function importBackup(text) {
 }
 
 /* ---------- simulado ---------- */
-function startSim(n) {
-  SIM = { qs: shuffle(Q).slice(0, n), ans: {}, idx: 0, start: Date.now(), dur: n * SIM_SEC_PER_Q, grid: false };
+const PROVA = { nome: 'IBGE · Recenseador', horas: 4, partes: [['Língua Portuguesa', 15], ['Matemática', 15], ['Conhecimentos Técnicos', 30]], minTotal: 18, minParte: 1 };
+const provaOk = () => PROVA.partes.every(([m]) => Q.some(q => q.materia === m));
+function startSim(n, model) {
+  let qs = shuffle(Q).slice(0, n), dur = n * SIM_SEC_PER_Q;
+  if (model) { qs = PROVA.partes.flatMap(([m, k]) => shuffle(Q.filter(q => q.materia === m)).slice(0, k)); dur = PROVA.horas * 3600; }
+  SIM = { qs, ans: {}, idx: 0, start: Date.now(), dur, grid: false, model: !!model };
   SIM.timer = setInterval(simTick, 1000);
   renderSim();
 }
@@ -817,8 +825,9 @@ function finishSim(timeUp) {
     if (q.type === 'ce') { if (ok) cec++; else cew++; }
   });
   wk().sim++;
-  S.sims.unshift({ at: dkey(), n, c, w, b, secs }); S.sims = S.sims.slice(0, 20); save();
+  S.sims.unshift({ at: dkey(), n, c, w, b, secs, model: SIM.model || undefined }); S.sims = S.sims.slice(0, 20); save();
   SIM.result = { n, c, w, b, secs, per, cec, cew, timeUp };
+  if (SIM.model) SIM.result.aprov = c >= PROVA.minTotal && PROVA.partes.every(([m]) => !per[m] || per[m].c >= PROVA.minParte);
   sound('win'); if (c / n >= .7) confetti();
   renderSimResult();
 }
@@ -833,6 +842,7 @@ function renderSimResult() {
       <div class="rtile" style="--c:var(--red)"><small>ERROS</small><b>${r.w}</b></div>
       <div class="rtile" style="--c:#8A8F98"><small>EM BRANCO</small><b>${r.b}</b></div>
       <div class="rtile" style="--c:var(--blue)"><small>TEMPO</small><b>${fmtTime(r.secs)}</b></div></div>
+    ${SIM.model ? `<p class="cespe aprov ${r.aprov ? 'ok' : 'bad'}">${r.aprov ? I('check-circle') : I('x-circle')} <span><b>${r.aprov ? 'Aprovado' : 'Ainda não aprovado'}</b> pelas regras do edital: você fez <b>${r.c} de ${r.n} pontos</b>. É preciso fazer no mínimo ${PROVA.minTotal} pontos e pelo menos ${PROVA.minParte} ponto em cada disciplina. A classificação depende da nota: quanto mais pontos, melhor.</span></p>` : ''}
     ${r.cec + r.cew ? `<p class="cespe">Nos itens de certo ou errado, a nota no estilo Cebraspe (cada erro anula um acerto) seria <b>${r.cec - r.cew}</b> de ${r.cec + r.cew}.</p>` : ''}
     <h3>Por matéria</h3>${Object.entries(r.per).map(([m, p]) => { const v = Math.round(p.c / p.n * 100); return `<div class="subj"><div class="subj-top"><b>${esc(m)}</b><span>${v}% · ${p.c}/${p.n}</span></div><div class="bar ${p.c ? '' : 'zero'}"><i style="width:${v}%;background:${tone(v)}"></i></div></div>`; }).join('')}
     ${SIM.review ? simReviewHTML() : ''}
@@ -999,7 +1009,10 @@ const A = {
   'topic-practice': b => { const [m, ...a] = b.dataset.k.split('|'); startSession('practice', shuffle(Q.filter(q => q.materia === m && q.assunto === a.join('|'))).slice(0, 10)); },
   'sim-start': b => { const n = +b.dataset.n; modal(`${capi(80)}<h3>Simulado de ${n} questões</h3><p>Tempo: <b>${fmtTime(n * SIM_SEC_PER_Q)}</b>. Você pode pular e voltar às questões. A correção aparece só quando você entregar.</p>
       <button class="btn" data-act="sim-go-start" data-n="${n}">COMEÇAR</button><button class="link" data-act="close-overlay">Agora não</button>`); },
-  'sim-go-start': b => { closeOverlay(); startSim(+b.dataset.n); },
+  'sim-go-start': b => { closeOverlay(); startSim(+b.dataset.n, b.dataset.model === '1'); },
+  'sim-prova': () => { const tot = PROVA.partes.reduce((a, [, k]) => a + k, 0); modal(`${capi(80)}<h3>Prova completa</h3><p>${PROVA.partes.map(([m, k]) => `<b>${k}</b> de ${esc(m)}`).join(', ')}, num total de ${tot} questões. Tempo: <b>${PROVA.horas} horas</b>, como no dia da prova.</p><p>Aprovação: pelo menos ${PROVA.minTotal} pontos e ${PROVA.minParte} ponto em cada disciplina.</p>
+      <button class="btn" data-act="sim-go-start" data-n="${tot}" data-model="1">COMEÇAR</button><button class="link" data-act="close-overlay">Agora não</button>`); },
+  'bank': async b => { S.settings.bank = b.dataset.v; S.customQuestions = false; S.settings.sheetUrl = ''; await loadDefaultQuestions(); S.bankVersion = BANK_VERSION; save(); render(); toast(`Banco carregado: ${Q.length} questões`); },
   'sim-pick': b => { SIM.ans[SIM.idx] = b.dataset.v; renderSim(); },
   'sim-clear': () => { delete SIM.ans[SIM.idx]; renderSim(); },
   'sim-prev': () => { if (SIM.idx > 0) { SIM.idx--; renderSim(); } },

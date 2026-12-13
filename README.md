@@ -130,7 +130,9 @@ Salve a planilha como CSV no app Arquivos e use **Ajustes → Importar arquivo .
 - Uma lição concluída fica dourada ✔ e libera a próxima.
 - O seu progresso não se perde quando você acrescenta questões novas no fim de um assunto.
 
-> As 150 questões que vêm no app são **exemplos autorais**, feitos só para você testar. Não são questões oficiais de provas. Troque pelas suas.
+> O app vem com dois bancos de **exemplos autorais** (não são questões oficiais de provas), que você troca em **Ajustes → Minhas questões**:
+> - **IBGE Recenseador** (padrão, 118 questões): Língua Portuguesa, Matemática e Conhecimentos Técnicos, no formato da Cesgranrio (5 alternativas), seguindo o conteúdo do edital nº 03/2026. Os Conhecimentos Técnicos foram escritos a partir do edital; a prova cobra a apostila da Cesgranrio, então estude por ela também.
+> - **Geral** (150 questões): Português, Direito Constitucional, Direito Administrativo, Raciocínio Lógico e Informática.
 
 ---
 
@@ -148,6 +150,7 @@ Salve a planilha como CSV no app Arquivos e use **Ajustes → Importar arquivo .
 
 ## Aba Treinar
 
+- **Prova completa IBGE**: 15 de Português, 15 de Matemática e 30 de Conhecimentos Técnicos, em 4 horas, como no dia da prova. No final, o app diz se você passaria pela regra do edital (mínimo de 18 pontos e 1 ponto em cada disciplina).
 - **Simulado**: 30, 60 ou 120 questões misturadas, com 3 minutos por questão. Você pode pular, voltar e ver o mapa das questões. A correção só aparece quando você entrega, com nota por matéria e a nota no estilo Cebraspe (cada erro anula um acerto) para os itens de certo ou errado.
 - **Treino personalizado**: filtre por matéria, assunto, banca, ano e tipo (múltipla escolha ou certo/errado).
 - **Caderno de erros** e **prática rápida**.
@@ -203,7 +206,7 @@ Depois disso, o app sincroniza sozinho ao abrir, alguns segundos depois de cada 
 - **Tocar no widget abre o Scriptable**, não o Gabaritô. Abra o app pelo ícone da capivara. O iPhone não permite que um widget abra um app web.
 - O widget mostra o que foi enviado na última atualização. Se você estudou mas **não bateu a meta**, ele só muda quando você toca em "Atualizar widget".
 - O iOS pode levar alguns minutos para redesenhar o widget depois da atualização.
-- As questões que vêm com o app (150) são **exemplos escritos para treino**, no estilo de concursos, e não questões oficiais de provas. Para treinar com questões reais, cadastre as suas pela planilha.
+- As questões que vêm com o app são **exemplos escritos para treino**, no estilo de concursos, e não questões oficiais de provas. Para treinar com questões reais, cadastre as suas pela planilha.
 
 ## Próximas versões possíveis
 

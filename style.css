@@ -459,3 +459,14 @@ html[data-theme=dark]{background:var(--bg)}
 [data-theme=dark] .trophy{background:#2A3342;box-shadow:0 7px 0 #1C232E}
 [data-theme=dark] .badge-c.on{background:#3A3016}
 [data-theme=dark] .retry-tag{background:#3A2A14}
+
+/* ---------- v3: prova completa ---------- */
+.prova-btn{background:var(--purple);box-shadow:0 4px 0 var(--purple-d);justify-content:flex-start;text-align:left;margin-bottom:12px;padding:12px 14px}
+.prova-btn>.si{width:28px;height:28px;flex:none}
+.prova-btn span{display:flex;flex-direction:column;gap:2px;font-size:15px}
+.prova-btn small{font-size:12px;font-weight:800;opacity:.85;letter-spacing:0;text-transform:none}
+.cespe.aprov{display:flex;gap:10px;align-items:flex-start}
+.cespe.aprov .si{flex:none;width:24px;height:24px;margin-top:1px}
+.cespe.aprov.ok{background:var(--ok-bg)}.cespe.aprov.ok .si{color:var(--green)}
+.cespe.aprov.bad{background:var(--bad-bg)}.cespe.aprov.bad .si{color:var(--red)}
+.sim-tag{font-style:normal;font-size:11px;font-weight:900;color:#fff;background:var(--purple);border-radius:8px;padding:2px 6px}
