@@ -130,7 +130,7 @@ Salve a planilha como CSV no app Arquivos e use **Ajustes → Importar arquivo .
 - Uma lição concluída fica dourada ✔ e libera a próxima.
 - O seu progresso não se perde quando você acrescenta questões novas no fim de um assunto.
 
-> As 50 questões que vêm no app são **exemplos autorais**, feitos só para você testar. Não são questões oficiais de provas. Troque pelas suas.
+> As 150 questões que vêm no app são **exemplos autorais**, feitos só para você testar. Não são questões oficiais de provas. Troque pelas suas.
 
 ---
 
@@ -138,21 +138,74 @@ Salve a planilha como CSV no app Arquivos e use **Ajustes → Importar arquivo .
 
 | Elemento | Como funciona |
 |---|---|
-| 🔥 Foguinho | Bater a **meta diária** (5 a 50 questões) acende o dia. Dias seguidos aumentam a sequência. |
+| 🔥 Foguinho | Bater a **meta diária** (5 a 50 questões) acende o dia. Dias seguidos aumentam a sequência. Questões de simulado e de treino também contam. |
 | 🧊 Protetor | A cada 7 dias seguidos você ganha 1 (máximo 2). Se faltar um dia, ele salva o foguinho sozinho. |
 | ⭐ XP | 10 por acerto, 5 por acerto numa repetição e +10 por lição perfeita. |
-| ❤️ Vidas | 20 vidas. Cada erro em lição custa 1, e você recupera 1 a cada 30 minutos. Dá para desligar em Ajustes. |
+| ❤️ Vidas | 20 vidas. Cada erro em lição custa 1, e você recupera 1 a cada 30 minutos. Simulado, treino e revisão não gastam vidas. Dá para desligar em Ajustes. |
+| 🏅 Desafios da semana | Três desafios novos toda segunda-feira (ex.: "faça 3 lições perfeitas"). Cada um vale +50 XP, e completar os três dá um protetor de foguinho. |
 | 🔁 Caderno de erros | Toda questão errada volta em 1, 3, 7 e 15 dias. Revisar não gasta vidas e devolve vidas. |
-| 📊 Perfil | Calendário do foguinho, acertos por matéria e conquistas. |
+| 📊 Perfil | Calendário do foguinho, acertos por matéria, **assuntos para reforçar** (onde você mais erra) e conquistas. |
+
+## Aba Treinar
+
+- **Simulado**: 30, 60 ou 120 questões misturadas, com 3 minutos por questão. Você pode pular, voltar e ver o mapa das questões. A correção só aparece quando você entrega, com nota por matéria e a nota no estilo Cebraspe (cada erro anula um acerto) para os itens de certo ou errado.
+- **Treino personalizado**: filtre por matéria, assunto, banca, ano e tipo (múltipla escolha ou certo/errado).
+- **Caderno de erros** e **prática rápida**.
+
+## Modo escuro
+
+Em **Ajustes → Aparência**: Automático (segue o iPhone), Claro ou Escuro.
+
+## Nuvem: usar em vários aparelhos (grátis, com Supabase)
+
+Opcional. Sem isso, o progresso fica só no aparelho (use o backup em Ajustes).
+
+1. Crie uma conta grátis em **supabase.com** e clique em **New project**. Escolha qualquer nome e senha e a região **São Paulo**.
+2. No projeto, abra **SQL Editor**, cole o código abaixo e clique em **Run**:
+
+```sql
+create table if not exists progresso (
+  codigo text primary key,
+  dados jsonb not null,
+  atualizado timestamptz not null default now()
+);
+-- ninguém acessa a tabela diretamente; só pelas duas funções abaixo
+alter table progresso enable row level security;
+
+create or replace function get_progresso(p_code text) returns jsonb
+language sql security definer set search_path = public as $$
+  select dados from progresso where codigo = p_code and length(p_code) >= 16
+$$;
+
+create or replace function set_progresso(p_code text, p_data jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if length(p_code) < 16 then raise exception 'codigo muito curto'; end if;
+  insert into progresso (codigo, dados, atualizado) values (p_code, p_data, now())
+  on conflict (codigo) do update set dados = excluded.dados, atualizado = now();
+end $$;
+
+revoke all on function get_progresso(text), set_progresso(text, jsonb) from public;
+grant execute on function get_progresso(text), set_progresso(text, jsonb) to anon;
+```
+
+3. Vá em **Project Settings → API** (ou **API Keys**) e copie a **Project URL** e a chave pública (**anon public** ou **publishable**). Nunca use a chave `service_role` ou `secret`.
+4. No Gabaritô, vá em **Ajustes → Nuvem**. Cole a URL e a chave, toque em **GERAR** e depois em **CONECTAR**.
+5. No outro aparelho, cole a mesma URL, a mesma chave e **o mesmo código** (use **COPIAR CÓDIGO** no primeiro). O app pergunta qual progresso manter.
+
+Depois disso, o app sincroniza sozinho ao abrir, alguns segundos depois de cada lição e quando você sai dele. Vale sempre a versão mais recente.
+
+> O **código de sincronização é a sua senha**: quem tiver a URL, a chave e o código consegue ver seu progresso. Não o publique.
+> O plano grátis do Supabase pausa projetos sem uso por 7 dias. Se isso acontecer, entre no site e clique em **Restore**.
 
 ## Limitações (por ser grátis)
 
 - **Tocar no widget abre o Scriptable**, não o Gabaritô. Abra o app pelo ícone da capivara. O iPhone não permite que um widget abra um app web.
 - O widget mostra o que foi enviado na última atualização. Se você estudou mas **não bateu a meta**, ele só muda quando você toca em "Atualizar widget".
 - O iOS pode levar alguns minutos para redesenhar o widget depois da atualização.
+- As questões que vêm com o app (150) são **exemplos escritos para treino**, no estilo de concursos, e não questões oficiais de provas. Para treinar com questões reais, cadastre as suas pela planilha.
 
 ## Próximas versões possíveis
 
-- **Sincronizar entre aparelhos** com um banco grátis (Supabase).
-- Modo **simulado** com cronômetro.
 - Converter **PDF de prova** em planilha automaticamente.
+- Trilha e banco de questões montados para um **concurso específico**.

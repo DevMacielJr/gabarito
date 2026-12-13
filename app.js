@@ -4,6 +4,7 @@
 {
 const LESSON_SIZE = 5, MAX_HEARTS = 20, HEART_MIN = 30, XP_Q = 10, XP_RETRY = 5, XP_PERFECT = 10;
 const MAX_FREEZES = 2;
+const BANK_VERSION = 2, SIM_SEC_PER_Q = 180, WEEK_XP = 50;
 const SCRIPT_NAME = 'Gabarito'; // nome do script no app Scriptable
 const UNIT_COLORS = [['#2BB673','#1E9158'],['#2F9BFF','#1777D1'],['#9B5DE5','#7A3FC4'],['#FF9F1C','#D97F00'],['#F15BB5','#C93A92'],['#00BBA7','#00917F']];
 const OFFSETS = [0, 48, 72, 48, 0, -48, -72, -48];
@@ -37,15 +38,18 @@ function defaultState() {
   return {
     xp: 0, days: {}, done: {}, wrong: {}, hearts: MAX_HEARTS, heartsAt: Date.now(),
     heartsV3: true, freezes: 0, bestStreak: 0, perfect: 0, lessons: 0, totalQ: 0, totalC: 0, bySubject: {},
+    byTopic: {}, sims: [], week: {}, claimed: {}, updatedAt: 0, bankVersion: 0, customQuestions: false,
     since: dkey(), onboarded: false, hideInstall: false, lastSheetSync: '',
-    settings: { goal: 10, hour: 20, exam: '', examName: '', hearts: true, sound: true, widget: false, sheetUrl: '' }
+    settings: { goal: 10, hour: 20, exam: '', examName: '', hearts: true, sound: true, widget: false, sheetUrl: '', theme: 'auto' }
   };
 }
 let S = defaultState();
 let Q = [], QI = {}, T = { units: [], lessons: [] };
 let tab = 'trilha', calOffset = 0, LS = null, onbStep = 0, scrolledOnce = false, celebrateGoal = false;
+let SIM = null, cloudBusy = false, cloudPending = null;
+const F = { materia: '', assunto: '', banca: '', ano: '', tipo: '', n: 10 };
 
-function save() { store.set('state', S); }
+function save(quiet) { S.updatedAt = Date.now(); store.set('state', S); if (!quiet) cloudSoon(); }
 function today() { const k = dkey(); return S.days[k] || { q: 0, c: 0, xp: 0 }; }
 function todayRec() { const k = dkey(); return S.days[k] || (S.days[k] = { q: 0, c: 0, xp: 0 }); }
 const dayOk = k => { const d = S.days[k]; return !!(d && (d.goal || d.frozen)); };
@@ -80,6 +84,35 @@ function loseHeart() {
 function minutesToHeart() { return Math.max(1, Math.ceil((S.heartsAt + HEART_MIN * 60000 - Date.now()) / 60000)); }
 
 function addXP(n) { S.xp += n; todayRec().xp += n; }
+const fmtTime = x => { const h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), sec = x % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(sec); };
+
+/* ---------- desafios da semana ---------- */
+function weekKey(d = new Date()) { const x = new Date(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return dkey(x); }
+function wk() {
+  const k = weekKey();
+  if (!S.week[k]) { S.week[k] = { q: 0, c: 0, perfect: 0, lessons: 0, goalDays: 0, sim: 0, review: 0 }; Object.keys(S.week).sort().slice(0, -4).forEach(o => delete S.week[o]); }
+  return S.week[k];
+}
+const CHALLENGES = [
+  ['q100', 'q', 100, 'Resolva 100 questões', 'pencil'], ['c60', 'c', 60, 'Acerte 60 questões', 'check-circle'],
+  ['perf3', 'perfect', 3, 'Faça 3 lições perfeitas', 'medal'], ['goal5', 'goalDays', 5, 'Bata a meta em 5 dias', 'fire'],
+  ['sim1', 'sim', 1, 'Conclua 1 simulado', 'clock'], ['rev15', 'review', 15, 'Revise 15 questões do caderno de erros', 'refresh'],
+  ['les6', 'lessons', 6, 'Conclua 6 lições', 'book']
+];
+function weekChallenges() {
+  const k = weekKey(), W = S.week[k] || {}, pool = CHALLENGES.slice(), out = [];
+  let seed = parseInt(hash(k), 36) % 233280 || 7;
+  while (out.length < 3) { seed = (seed * 9301 + 49297) % 233280; out.push(pool.splice(seed % pool.length, 1)[0]); }
+  return out.map(([id, key, n, text, icon]) => ({ id, n, text, icon, v: Math.min(n, W[key] || 0), claimed: !!S.claimed[k + ':' + id] }));
+}
+function weekHTML() {
+  const ch = weekChallenges(), left = 7 - diffDays(weekKey(), dkey()), all = ch.every(c => c.claimed);
+  return `<section class="weekcard"><div class="wk-head"><h3>Desafios da semana</h3><span>${left === 1 ? 'termina hoje' : `faltam ${left} dias`}</span></div>
+  ${ch.map(c => `<div class="wk-row ${c.claimed ? 'claimed' : ''}"><span class="wk-ic">${I(c.icon)}</span><div class="wk-main"><div class="wk-t">${c.text}</div>
+    <div class="bar sm ${c.v ? '' : 'zero'}"><i style="width:${c.v / c.n * 100}%"></i></div><small>${c.v}/${c.n}</small></div>
+    ${c.claimed ? `<span class="wk-done" aria-label="Resgatado">${I('check')}</span>` : c.v >= c.n ? `<button class="btn small gold wk-claim" data-act="claim" data-id="${c.id}">+${WEEK_XP} XP</button>` : `<span class="wk-xp">+${WEEK_XP} XP</span>`}</div>`).join('')}
+  <p class="wk-foot">${all ? 'Semana completa! Bônus resgatado.' : 'Complete os três e ganhe um protetor de foguinho de bônus.'}</p></section>`;
+}
 
 function recordAnswer(q, ok, mode) {
   const k = dkey(), d = todayRec();
@@ -87,11 +120,14 @@ function recordAnswer(q, ok, mode) {
   S.totalQ++; if (ok) S.totalC++;
   const bs = S.bySubject[q.materia] || (S.bySubject[q.materia] = { q: 0, c: 0 });
   bs.q++; if (ok) bs.c++;
+  const tk = q.materia + '|' + q.assunto, bt = S.byTopic[tk] || (S.byTopic[tk] = { q: 0, c: 0 });
+  bt.q++; if (ok) bt.c++;
+  const W = wk(); W.q++; if (ok) W.c++; if (mode === 'review') W.review++;
   const w = S.wrong[q.id];
   if (!ok) S.wrong[q.id] = { box: 0, due: addDays(k, 1), n: (w ? w.n : 0) + 1 };
   else if (w && mode === 'review') { w.box++; if (w.box >= 4) delete S.wrong[q.id]; else w.due = addDays(k, [1, 3, 7, 15][w.box]); }
   if (!d.goal && d.q >= S.settings.goal) {
-    d.goal = true; celebrateGoal = true;
+    d.goal = true; celebrateGoal = true; wk().goalDays++;
     const st = streakInfo();
     S.bestStreak = Math.max(S.bestStreak, st.streak);
     if (st.streak > 0 && st.streak % 7 === 0 && S.freezes < MAX_FREEZES) { S.freezes++; d.freezeWon = true; }
@@ -160,7 +196,7 @@ function applyImport(text, silent) {
   const { qs, skipped } = questionsFromCSV(text);
   if (!qs.length) { if (!silent) toast('Não encontrei questões. Confira as colunas do modelo.'); return false; }
   const before = Q.length;
-  setQuestions(qs);
+  setQuestions(qs); S.customQuestions = true; save();
   if (!silent) {
     modal(`${capi(80, 'bounce')}<h3>Questões importadas!</h3>
       <p><b style="color:var(--green)">${qs.length}</b> questões em <b>${T.units.length}</b> ${plural(T.units.length, 'matéria', 'matérias')} e <b>${T.lessons.length}</b> lições.${before ? ` Antes eram ${before}.` : ''}</p>
@@ -235,7 +271,8 @@ function lessonState(L) {
 }
 
 /* ---------- mascote: Capi, a capivara concurseira ---------- */
-function capi(size = 96, cls = '') {
+function capi(size = 96, cls = '', mood = '') {
+  const happy = mood === 'happy', sad = mood === 'sad';
   return `<svg class="capi ${cls}" width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true">
   <ellipse cx="60" cy="113" rx="34" ry="5" fill="#000" opacity=".08"/>
   <circle cx="29" cy="36" r="10" fill="#8A5A2E"/><circle cx="29" cy="36" r="5" fill="#5E3B1C"/>
@@ -244,13 +281,14 @@ function capi(size = 96, cls = '') {
   <path d="M24 60 Q60 40 96 60" stroke="#C99260" stroke-width="6" fill="none" opacity=".45" stroke-linecap="round"/>
   <ellipse cx="60" cy="87" rx="30" ry="20" fill="#8E5F33"/>
   <ellipse cx="51" cy="81" rx="3.6" ry="2.6" fill="#3B2412"/><ellipse cx="69" cy="81" rx="3.6" ry="2.6" fill="#3B2412"/>
-  <path d="M52 93 Q60 99 68 93" stroke="#3B2412" stroke-width="3" fill="none" stroke-linecap="round"/>
+  ${happy ? '<path d="M49 90 Q60 106 71 90 Z" fill="#3B2412"/><path d="M54 97 Q60 103 66 97 Q60 95 54 97Z" fill="#FF7B8A"/>' : sad ? '<path d="M52 97 Q60 90 68 97" stroke="#3B2412" stroke-width="3" fill="none" stroke-linecap="round"/>' : '<path d="M52 93 Q60 99 68 93" stroke="#3B2412" stroke-width="3" fill="none" stroke-linecap="round"/>'}
   <ellipse cx="25" cy="74" rx="7" ry="4" fill="#FF8FA3" opacity=".55"/><ellipse cx="95" cy="74" rx="7" ry="4" fill="#FF8FA3" opacity=".55"/>
   <circle cx="42" cy="57" r="13" fill="#fff" stroke="#24303F" stroke-width="4"/>
   <circle cx="78" cy="57" r="13" fill="#fff" stroke="#24303F" stroke-width="4"/>
   <path d="M55 56 Q60 52 65 56" stroke="#24303F" stroke-width="4" fill="none"/>
-  <circle cx="44" cy="59" r="5.5" fill="#24303F"/><circle cx="80" cy="59" r="5.5" fill="#24303F"/>
-  <circle cx="46" cy="57" r="1.8" fill="#fff"/><circle cx="82" cy="57" r="1.8" fill="#fff"/>
+  ${happy ? '<path d="M35 60 Q42 51 49 60M71 60 Q78 51 85 60" stroke="#24303F" stroke-width="4" fill="none" stroke-linecap="round"/>'
+    : sad ? '<circle cx="43" cy="62" r="5" fill="#24303F"/><circle cx="79" cy="62" r="5" fill="#24303F"/><path d="M30 41 L52 35M68 35 L90 41" stroke="#24303F" stroke-width="4" stroke-linecap="round"/><path d="M95 66 q-5 8 0 11 q5 -3 0 -11z" fill="#7CC8FF"/>'
+    : '<circle cx="44" cy="59" r="5.5" fill="#24303F"/><circle cx="80" cy="59" r="5.5" fill="#24303F"/><circle cx="46" cy="57" r="1.8" fill="#fff"/><circle cx="82" cy="57" r="1.8" fill="#fff"/>'}
   <circle cx="60" cy="22" r="12" fill="#FF9F1C"/><circle cx="56" cy="18" r="3" fill="#FFC56B"/>
   <path d="M60 11 q6 -8 13 -4 q-5 6 -13 4z" fill="#2BB673"/>
 </svg>`;
@@ -294,6 +332,9 @@ const ICONS = {
   building: 'M3.5 9.5 12 4l8.5 5.5zM5.5 9.5v8M10 9.5v8M14 9.5v8M18.5 9.5v8M3.5 20h17',
   pencil: 'M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5zM13.5 7l3 3',
   books: '<rect x="3.5" y="4" width="4" height="16" rx="1"/><rect x="9.5" y="4" width="4" height="16" rx="1"/><path d="M15 5.5l3.5-1 3 14.6-3.5.9z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  cloud: 'M7 18.5h10a4 4 0 0 0 .6-8 6 6 0 0 0-11.5 1.6A3.3 3.3 0 0 0 7 18.5z',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   medal: '<circle cx="12" cy="15" r="5.5"/><path d="M8.5 3h7l-2 6.8M8.5 3l2 6.8"/>'
 };
 /* Ícones em linha (estilo B): herdam a cor do texto ao redor */
@@ -357,7 +398,7 @@ function render() {
   if (!S.onboarded) { app.innerHTML = onboardingHTML(); return; }
   regenHearts();
   const keepScroll = window.scrollY;
-  app.innerHTML = topbarHTML() + `<main id="main">${tab === 'trilha' ? trailHTML() : tab === 'erros' ? reviewHTML() : tab === 'perfil' ? profileHTML() : settingsHTML()}</main>` + navHTML();
+  app.innerHTML = topbarHTML() + `<main id="main">${tab === 'trilha' ? trailHTML() : tab === 'treinar' ? trainHTML() : tab === 'perfil' ? profileHTML() : settingsHTML()}</main>` + navHTML();
   if (tab === 'trilha' && !scrolledOnce) {
     scrolledOnce = true;
     const cur = document.querySelector('.has-bubble');
@@ -379,7 +420,7 @@ function topbarHTML() {
 function navHTML() {
   const due = dueReview().length;
   const it = (id, ic, label, badge) => `<button class="${tab === id ? 'on' : ''}" data-act="tab" data-tab="${id}"><span class="ic">${ic}</span>${label}${badge ? `<span class="badge">${badge}</span>` : ''}</button>`;
-  return `<nav class="nav"><div class="nav-in">${it('trilha', I('home'), 'Trilha')}${it('erros', I('refresh'), 'Erros', due)}${it('perfil', I('chart'), 'Perfil')}${it('ajustes', I('gear'), 'Ajustes')}</div></nav>`;
+  return `<nav class="nav"><div class="nav-in">${it('trilha', I('home'), 'Trilha')}${it('treinar', I('target'), 'Treinar', due)}${it('perfil', I('chart'), 'Perfil')}${it('ajustes', I('gear'), 'Ajustes')}</div></nav>`;
 }
 
 function trailHTML() {
@@ -398,6 +439,7 @@ function trailHTML() {
     <div class="bar-label"><span>${Math.min(t.q, goal)}/${goal} questões</span><span>${t.xp || 0} XP hoje</span></div>
     ${ex ? `<div class="exam-chip">${I('calendar')}<span>${ex.text}</span></div>` : ''}
   </section>`;
+  h += weekHTML();
 
   const firstCur = T.lessons.find(l => lessonState(l) === 'current');
   T.units.forEach((u, ui) => {
@@ -423,19 +465,41 @@ function dueReview() { const t = dkey(); return Object.keys(S.wrong).filter(id =
 
 function reviewHTML() {
   const all = Object.keys(S.wrong).filter(id => QI[id]), due = dueReview();
-  let h = `<section class="page"><div class="hero">${capi(84)}<div><h2>Caderno de erros</h2><p>Questão errada volta para revisão em 1, 3, 7 e 15 dias, até você dominar.</p></div></div>
+  let h = `<div class="group"><h3>${I('refresh')} Caderno de erros</h3><p>Questão errada volta para revisão em 1, 3, 7 e 15 dias, até você dominar. Revisar não gasta vidas e cada acerto devolve uma vida.</p>
     <div class="grid2"><div class="tile red"><b>${due.length}</b><span>para revisar hoje</span></div><div class="tile"><b>${all.length}</b><span>no caderno</span></div></div>
     <button class="btn red" data-act="review" ${due.length ? '' : 'disabled'}>${I('refresh')} REVISAR HOJE${due.length ? ` (${Math.min(due.length, 15)})` : ''}</button>
-    ${all.length && !due.length ? `<button class="btn ghost" data-act="review-all">Revisar todo o caderno mesmo assim</button>` : ''}
-    <p style="font-size:13px">Revisar não gasta vidas e cada acerto devolve uma vida.</p>
-    <button class="btn blue" data-act="practice" ${Q.length ? '' : 'disabled'}>${I('bolt')} PRÁTICA RÁPIDA · 10 ALEATÓRIAS</button>`;
+    ${all.length && !due.length ? `<button class="btn ghost" data-act="review-all">Revisar todo o caderno mesmo assim</button>` : ''}`;
   if (all.length) {
-    h += `<h3>Questões no caderno</h3><div class="qlist">` + all.slice(0, 60).map(id => {
+    h += `<details class="qdet"><summary>Ver questões no caderno (${all.length})</summary><div class="qlist">` + all.slice(0, 60).map(id => {
       const q = QI[id], w = S.wrong[id];
       return `<div class="qitem"><small>${esc(q.materia)} · ${esc(q.assunto)} <span class="boxes">${[0, 1, 2, 3].map(i => `<i class="${i < w.box ? 'on' : ''}"></i>`).join('')}</span> ${w.due <= dkey() ? '· <b style="color:var(--red)">hoje</b>' : '· ' + brDate(w.due)}</small><div>${esc(q.enunciado.length > 110 ? q.enunciado.slice(0, 110) + '…' : q.enunciado)}</div></div>`;
-    }).join('') + `</div>`;
-  } else h += `<div class="empty" style="padding:24px 0"><div class="big-ic">${I('target')}</div><p>Nenhum erro guardado. Quando errar uma questão, ela aparece aqui.</p></div>`;
-  return h + '</section>';
+    }).join('') + `</div></details>`;
+  } else h += `<p style="font-size:13px!important">Nenhum erro guardado ainda. Quando errar uma questão, ela aparece aqui.</p>`;
+  return h + '</div>';
+}
+
+function filterQs() {
+  return Q.filter(q => (!F.materia || q.materia === F.materia) && (!F.assunto || q.assunto === F.assunto) && (!F.banca || q.banca === F.banca) && (!F.ano || q.ano === F.ano) && (!F.tipo || q.type === F.tipo));
+}
+
+function trainHTML() {
+  const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const opt = (id, label, vals, cur, fv = v => v) => `<label class="fl"><span>${label}</span><select class="field" id="${id}"><option value="">Todos</option>${vals.map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(fv(v))}</option>`).join('')}</select></label>`;
+  const fq = filterQs(), sims = S.sims.slice(0, 5);
+  return `<section class="page"><h2>Treinar</h2>
+  <div class="group"><h3>${I('clock')} Simulado</h3><p>Prova cronometrada com questões misturadas. A correção só aparece no final, como no dia da prova. Não gasta vidas.</p>
+    <div class="chips">${[30, 60, 120].map(n => `<button class="chip" data-act="sim-start" data-n="${n}" ${Q.length < n ? 'disabled' : ''}>${n} questões</button>`).join('')}</div>
+    <p style="font-size:13px!important">${Q.length < 30 ? `Você tem ${Q.length} questões; o simulado precisa de pelo menos 30.` : `3 minutos por questão · ${Q.length} questões no seu banco.`}</p>
+    ${sims.length ? `<div class="sim-hist"><b>Últimos simulados</b>${sims.map(x => `<div class="sim-h"><span>${brDate(x.at)}</span><small>${x.c}/${x.n} · ${fmtTime(x.secs)}</small><b style="color:${x.c / x.n >= .7 ? 'var(--green)' : x.c / x.n >= .5 ? 'var(--orange)' : 'var(--red)'}">${Math.round(x.c / x.n * 100)}%</b></div>`).join('')}</div>` : ''}</div>
+
+  <div class="group"><h3>${I('sliders')} Treino personalizado</h3><p>Escolha exatamente o que quer treinar.</p>
+    <div class="fgrid">${opt('f-materia', 'Matéria', uniq(Q.map(q => q.materia)), F.materia)}${opt('f-assunto', 'Assunto', uniq(Q.filter(q => !F.materia || q.materia === F.materia).map(q => q.assunto)), F.assunto)}
+      ${opt('f-banca', 'Banca', uniq(Q.map(q => q.banca)), F.banca)}${opt('f-ano', 'Ano', uniq(Q.map(q => q.ano)), F.ano)}${opt('f-tipo', 'Tipo', ['me', 'ce'], F.tipo, v => v === 'me' ? 'Múltipla escolha' : 'Certo ou errado')}</div>
+    <div class="chips">${[10, 20, 30].map(n => `<button class="chip ${F.n === n ? 'on' : ''}" data-act="f-n" data-n="${n}">${n} questões</button>`).join('')}</div>
+    <button class="btn blue" data-act="f-start" ${fq.length ? '' : 'disabled'}>${I('bolt')} ${fq.length ? `TREINAR ${Math.min(F.n, fq.length)} DE ${fq.length}` : 'NENHUMA QUESTÃO COM ESSES FILTROS'}</button></div>
+
+  ${reviewHTML()}
+  <button class="btn blue" data-act="practice" ${Q.length ? '' : 'disabled'}>${I('bolt')} PRÁTICA RÁPIDA · 10 ALEATÓRIAS</button></section>`;
 }
 
 const ACH = [
@@ -484,6 +548,13 @@ function profileHTML() {
     const b = S.bySubject[u.name] || { q: 0, c: 0 }, p = b.q ? Math.round(b.c / b.q * 100) : 0;
     h += `<div class="subj" style="--c:${UNIT_COLORS[ui % UNIT_COLORS.length][0]}"><div class="subj-top"><b>${esc(u.name)}</b><span>${b.q ? `${p}% · ${b.c}/${b.q}` : 'sem respostas'}</span></div><div class="bar ${b.q ? '' : 'zero'}"><i style="width:${p}%"></i></div></div>`;
   });
+  const weak = Object.entries(S.byTopic).filter(([k, v]) => v.q >= 3 && Q.some(q => q.materia + '|' + q.assunto === k))
+    .map(([k, v]) => ({ k, m: k.split('|')[0], a: k.split('|').slice(1).join('|'), v, p: Math.round(v.c / v.q * 100) }))
+    .sort((x, y) => x.p - y.p || y.v.q - x.v.q).slice(0, 6);
+  const tone = p => p >= 70 ? 'var(--green)' : p >= 50 ? 'var(--orange)' : 'var(--red)';
+  h += `<h3>Assuntos para reforçar</h3>` + (weak.length ? weak.map(w => `<div class="weak"><div class="weak-main"><div class="subj-top"><b>${esc(w.a)}</b><span>${w.p}% · ${w.v.c}/${w.v.q}</span></div><small>${esc(w.m)}</small>
+      <div class="bar"><i style="width:${Math.max(w.p, 4)}%;background:${tone(w.p)}"></i></div></div><button class="btn small ghost weak-btn" data-act="topic-practice" data-k="${esc(w.k)}">TREINAR</button></div>`).join('')
+    : '<p>Responda pelo menos 3 questões de um assunto para ver aqui onde você mais erra.</p>');
   h += `<h3>Conquistas</h3><div class="badges">` + ACH.map(([i, n, d, f]) => `<div class="badge-c ${f() ? 'on' : 'off'}"><div class="bi">${I(i)}</div><b>${n}</b><small>${d}</small></div>`).join('') + '</div></section>';
   return h;
 }
@@ -516,11 +587,16 @@ function settingsHTML() {
     ${tg('hearts', I('heart') + ' Vidas', 'Perde 1 a cada erro; recupera 1 a cada 30 min')}
     ${tg('sound', I('volume') + ' Sons')}</div>
 
-  <div class="group"><h3>${I('archive')} Backup</h3><p>Seus dados ficam só neste iPhone. Faça backup de vez em quando.</p>
+  <div class="group"><h3>${I('sun')} Aparência</h3><p>O modo escuro cansa menos a vista à noite.</p>
+    <div class="chips">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, l]) => `<button class="chip ${(s.theme || 'auto') === v ? 'on' : ''}" data-act="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
+
+  ${cloudHTML()}
+
+  <div class="group"><h3>${I('archive')} Backup</h3><p>Sem a nuvem, seus dados ficam só neste aparelho. Faça backup de vez em quando.</p>
     <button class="btn small ghost" data-act="export">${I('upload')} EXPORTAR PROGRESSO</button>
     <label class="btn small ghost">${I('download')} RESTAURAR BACKUP<input type="file" accept=".json,application/json" id="backupFile" hidden></label>
     <button class="btn small danger" data-act="reset">ZERAR PROGRESSO</button></div>
-  <p class="ver">Gabaritô v1 · feito com carinho para concurseiros</p></section>`;
+  <p class="ver">Gabaritô v2 · feito com carinho para concurseiros</p></section>`;
 }
 
 /* ---------- onboarding ---------- */
@@ -572,10 +648,13 @@ function renderLesson(comboMsg) {
   else {
     const right = q.type === 'ce' ? (q.gab === 'C' ? 'Certo' : 'Errado') : q.gab;
     const praise = ['Mandou bem!', 'Isso aí!', 'Gabaritou!', 'Excelente!', 'Na mosca!'][Math.floor(Math.random() * 5)];
-    foot = `<div class="l-foot ${LS.ok ? 'ok' : 'bad'}"><div class="fb-title">${LS.ok ? I('check-circle') + ' ' + praise : I('x-circle') + ' Resposta certa: ' + right}</div>
+    const seed = parseInt(hash(q.id), 36);
+    const sub = LS.ok ? (LS.combo >= 3 ? `${LS.combo} seguidas! A Capi está orgulhosa.` : ['A Capi aprovou!', 'Tá ficando craque!', 'Mais um passo rumo à posse.', 'Isso é nível de aprovado.'][seed % 4])
+      : ['Quase! Leia o comentário e bora.', 'Errar aqui é acertar na prova.', 'Calma, essa volta na revisão.', 'Faz parte. A próxima é sua!'][seed % 4];
+    foot = `<div class="l-foot ${LS.ok ? 'ok' : 'bad'}"><div class="fb-row">${capi(58, LS.ok ? 'cheer' : 'shake', LS.ok ? 'happy' : 'sad')}<div class="fb-main"><div class="fb-title">${LS.ok ? I('check-circle') + ' ' + praise : I('x-circle') + ' Resposta certa: ' + right}</div><div class="fb-sub">${sub}</div></div></div>
       ${q.com ? `<div class="fb-com">${fmt(q.com)}</div>` : ''}<button class="btn" data-act="next">CONTINUAR</button></div>`;
   }
-  const kind = LS.mode === 'review' ? 'REVISÃO DE ERROS' : LS.mode === 'practice' ? 'PRÁTICA RÁPIDA' : (q.type === 'ce' ? 'JULGUE O ITEM' : 'ESCOLHA A ALTERNATIVA');
+  const kind = LS.mode === 'review' ? 'REVISÃO DE ERROS' : LS.mode === 'practice' ? 'TREINO' : (q.type === 'ce' ? 'JULGUE O ITEM' : 'ESCOLHA A ALTERNATIVA');
   overlay(`<div class="full lesson">
     <div class="l-top"><button class="x" data-act="quit" aria-label="Sair">${I('x')}</button><div class="l-bar"><i style="width:${Math.max(prog, 3)}%"></i></div>
       ${S.settings.hearts && LS.mode !== 'review' ? `<span class="l-hearts">${I('heart')} ${S.hearts}</span>` : ''}</div>
@@ -617,6 +696,7 @@ function finishSession() {
   const perfect = LS.correctFirst === LS.total;
   if (perfect && LS.mode === 'lesson') { addXP(XP_PERFECT); LS.xp += XP_PERFECT; S.perfect++; }
   if (LS.mode === 'lesson') {
+    wk().lessons++; if (perfect) wk().perfect++;
     if (!S.done[LS.key]) S.lessons++;
     const prev = S.done[LS.key] || { times: 0, best: 0 };
     S.done[LS.key] = { times: prev.times + 1, best: Math.max(prev.best, Math.round(LS.correctFirst / LS.total * 100)) };
@@ -684,10 +764,167 @@ function importBackup(text) {
     const d = JSON.parse(text);
     if (d.app !== 'gabarito' || !d.state) throw 0;
     S = Object.assign(defaultState(), d.state); S.settings = Object.assign(defaultState().settings, d.state.settings || {});
-    save(); if (Array.isArray(d.questions) && d.questions.length) setQuestions(d.questions);
+    if (Array.isArray(d.questions) && d.questions.length) { setQuestions(d.questions); S.customQuestions = true; }
+    save(); applyTheme();
     closeOverlay(); render(); toast('Backup restaurado');
   } catch (e) { toast('Arquivo de backup inválido'); }
 }
+
+/* ---------- simulado ---------- */
+function startSim(n) {
+  SIM = { qs: shuffle(Q).slice(0, n), ans: {}, idx: 0, start: Date.now(), dur: n * SIM_SEC_PER_Q, grid: false };
+  SIM.timer = setInterval(simTick, 1000);
+  renderSim();
+}
+const simLeft = () => Math.max(0, Math.round(SIM.dur - (Date.now() - SIM.start) / 1000));
+function simTick() {
+  if (!SIM || SIM.done) return;
+  const left = simLeft(), el = $('#simTime');
+  if (el) { el.textContent = fmtTime(left); el.parentNode.classList.toggle('low', left < 300); }
+  if (left <= 0) finishSim(true);
+}
+function renderSim() {
+  const q = SIM.qs[SIM.idx], n = SIM.qs.length, a = SIM.ans[SIM.idx], answered = Object.keys(SIM.ans).length;
+  const meta = [q.materia, q.assunto, q.banca, q.ano].filter(Boolean).map(x => `<span class="tag">${esc(x)}</span>`).join('');
+  const alts = q.type === 'ce'
+    ? `<div class="alts ce">${[['C', 'Certo', 'check-circle'], ['E', 'Errado', 'x-circle']].map(([v, l, ic]) => `<button class="alt ${a === v ? 'sel' : ''}" data-act="sim-pick" data-v="${v}"><span class="big">${I(ic)}</span>${l}</button>`).join('')}</div>`
+    : `<div class="alts">${q.alts.map(x => `<button class="alt ${a === x.l ? 'sel' : ''}" data-act="sim-pick" data-v="${x.l}"><span class="letter">${x.l}</span><span>${fmt(x.t)}</span></button>`).join('')}</div>`;
+  const grid = SIM.grid ? `<div class="sim-grid">${SIM.qs.map((_, i) => `<button class="sg ${SIM.ans[i] ? 'on' : ''} ${i === SIM.idx ? 'cur' : ''}" data-act="sim-go" data-i="${i}">${i + 1}</button>`).join('')}</div>` : '';
+  overlay(`<div class="full sim-mode">
+    <div class="l-top"><button class="x" data-act="sim-quit" aria-label="Sair do simulado">${I('x')}</button>
+      <div class="sim-count">Questão <b>${SIM.idx + 1}</b> de ${n}</div>
+      <div class="sim-time ${simLeft() < 300 ? 'low' : ''}">${I('clock')}<span id="simTime">${fmtTime(simLeft())}</span></div></div>
+    <div class="sim-bar"><i style="width:${answered / n * 100}%"></i></div>
+    <div class="l-body">
+      <button class="link sim-map" data-act="sim-grid">${SIM.grid ? 'Esconder mapa' : `Mapa das questões · ${answered} de ${n} respondidas`}</button>${grid}
+      <div class="l-kind">SIMULADO</div><div class="q-meta">${meta}</div>
+      <div class="q-row"><div class="q-text">${fmt(q.enunciado)}</div></div>${alts}
+      ${a ? '<button class="link" data-act="sim-clear">Apagar minha resposta</button>' : ''}
+    </div>
+    <div class="l-foot sim-foot"><button class="btn ghost" data-act="sim-prev" ${SIM.idx ? '' : 'disabled'}>ANTERIOR</button>
+      ${SIM.idx < n - 1 ? '<button class="btn blue" data-act="sim-next">PRÓXIMA</button>' : '<button class="btn" data-act="sim-end">ENTREGAR</button>'}</div></div>`);
+}
+function finishSim(timeUp) {
+  if (!SIM || SIM.done) return;
+  SIM.done = true; clearInterval(SIM.timer);
+  const n = SIM.qs.length, secs = Math.min(SIM.dur, Math.round((Date.now() - SIM.start) / 1000)), per = {};
+  let c = 0, w = 0, b = 0, cec = 0, cew = 0;
+  SIM.qs.forEach((q, i) => {
+    const a = SIM.ans[i], p = per[q.materia] || (per[q.materia] = { n: 0, c: 0 }); p.n++;
+    if (!a) { b++; return; }
+    const ok = a === q.gab; recordAnswer(q, ok, 'sim');
+    if (ok) { c++; p.c++; addXP(XP_Q); } else w++;
+    if (q.type === 'ce') { if (ok) cec++; else cew++; }
+  });
+  wk().sim++;
+  S.sims.unshift({ at: dkey(), n, c, w, b, secs }); S.sims = S.sims.slice(0, 20); save();
+  SIM.result = { n, c, w, b, secs, per, cec, cew, timeUp };
+  sound('win'); if (c / n >= .7) confetti();
+  renderSimResult();
+}
+function renderSimResult() {
+  const r = SIM.result, pct = Math.round(r.c / r.n * 100), tone = p => p >= 70 ? 'var(--green)' : p >= 50 ? 'var(--orange)' : 'var(--red)';
+  overlay(`<div class="full"><div class="l-body sim-res">
+    <div class="res-top">${capi(92, 'bounce', pct >= 60 ? 'happy' : 'sad')}<div><h1>${r.timeUp ? 'Tempo esgotado!' : 'Simulado entregue!'}</h1>
+      <p>${pct >= 80 ? 'Resultado de aprovado. Continue assim!' : pct >= 60 ? 'Bom resultado. Revise os erros para subir mais.' : 'Os erros foram para o caderno. Revise e tente de novo.'}</p></div></div>
+    <div class="ring" style="--p:${pct * 3.6}deg;--rc:${tone(pct)}"><div><b>${pct}%</b><small>${r.c} de ${r.n}</small></div></div>
+    <div class="rtiles four">
+      <div class="rtile" style="--c:var(--green)"><small>ACERTOS</small><b>${r.c}</b></div>
+      <div class="rtile" style="--c:var(--red)"><small>ERROS</small><b>${r.w}</b></div>
+      <div class="rtile" style="--c:#8A8F98"><small>EM BRANCO</small><b>${r.b}</b></div>
+      <div class="rtile" style="--c:var(--blue)"><small>TEMPO</small><b>${fmtTime(r.secs)}</b></div></div>
+    ${r.cec + r.cew ? `<p class="cespe">Nos itens de certo ou errado, a nota no estilo Cebraspe (cada erro anula um acerto) seria <b>${r.cec - r.cew}</b> de ${r.cec + r.cew}.</p>` : ''}
+    <h3>Por matéria</h3>${Object.entries(r.per).map(([m, p]) => { const v = Math.round(p.c / p.n * 100); return `<div class="subj"><div class="subj-top"><b>${esc(m)}</b><span>${v}% · ${p.c}/${p.n}</span></div><div class="bar ${p.c ? '' : 'zero'}"><i style="width:${v}%;background:${tone(v)}"></i></div></div>`; }).join('')}
+    ${SIM.review ? simReviewHTML() : ''}
+  </div><div class="foot-actions two"><button class="btn ghost" data-act="sim-review">${SIM.review ? 'ESCONDER CORREÇÃO' : 'VER CORREÇÃO'}</button><button class="btn" data-act="sim-close">CONCLUIR</button></div></div>`);
+}
+function simReviewHTML() {
+  return '<h3>Correção</h3>' + SIM.qs.map((q, i) => {
+    const a = SIM.ans[i], ok = a === q.gab, lab = v => !v ? 'em branco' : q.type === 'ce' ? (v === 'C' ? 'Certo' : 'Errado') : v;
+    return `<div class="corr ${!a ? 'blank' : ok ? 'ok' : 'bad'}"><div class="corr-h"><b>${i + 1}.</b> ${esc(q.materia)} · ${esc(q.assunto)}<span>${!a ? '–' : ok ? I('check') : I('x')}</span></div>
+      <div class="corr-q">${fmt(q.enunciado)}</div>
+      ${q.type === 'me' ? `<div class="corr-alts">${q.alts.map(x => `<div class="${x.l === q.gab ? 'g' : x.l === a ? 'w' : ''}"><b>${x.l})</b> ${esc(x.t)}</div>`).join('')}</div>` : ''}
+      <div class="corr-a">Sua resposta: <b>${lab(a)}</b> · Gabarito: <b>${lab(q.gab)}</b></div>${q.com ? `<div class="corr-c">${fmt(q.com)}</div>` : ''}</div>`;
+  }).join('');
+}
+
+/* ---------- nuvem (Supabase, grátis) ---------- */
+let CL = Object.assign({ url: '', key: '', code: '', last: '', err: '' }, store.get('cloud', {}) || {});
+const cloudOn = () => !!(CL.url && CL.key && CL.code);
+function cloudHTML() {
+  return `<div class="group"><h3>${I('cloud')} Nuvem e vários aparelhos</h3>
+    <p>Guarda seu progresso online (grátis, no Supabase) para usar no iPhone e no computador. O passo a passo está no guia do GitHub.</p>
+    <input class="field" id="cl-url" inputmode="url" autocapitalize="off" placeholder="URL do projeto (https://xxxx.supabase.co)" value="${esc(CL.url)}">
+    <input class="field" id="cl-key" autocapitalize="off" placeholder="Chave pública (anon public key)" value="${esc(CL.key)}">
+    <div class="cl-code"><input class="field" id="cl-code" autocapitalize="off" placeholder="Código de sincronização" value="${esc(CL.code)}"><button class="btn small ghost" data-act="cl-gen">GERAR</button></div>
+    <p style="font-size:13px!important">Use o mesmo código em todos os seus aparelhos e guarde-o como uma senha.</p>
+    <button class="btn small blue" data-act="cl-save">${I('cloud')} ${cloudOn() ? 'SINCRONIZAR AGORA' : 'CONECTAR'}</button>
+    ${CL.code ? `<button class="btn small ghost" data-act="cl-copy">${I('copy')} COPIAR CÓDIGO</button>` : ''}
+    ${cloudOn() ? `<p class="cl-status ${CL.err ? 'err' : ''}">${CL.err ? 'Erro: ' + esc(CL.err) : CL.last ? 'Última sincronização: ' + esc(CL.last) : 'Conectado.'}</p><button class="link" style="color:var(--red)" data-act="cl-off">Desconectar deste aparelho</button>` : ''}</div>`;
+}
+async function cloudRPC(fn, body) {
+  const r = await fetch(`${CL.url}/rest/v1/rpc/${fn}`, { method: 'POST', cache: 'no-store', headers: Object.assign({ apikey: CL.key, 'Content-Type': 'application/json' }, CL.key.startsWith('eyJ') ? { Authorization: 'Bearer ' + CL.key } : {}), body: JSON.stringify(body) });
+  if (!r.ok) { let m = 'HTTP ' + r.status; try { const j = await r.json(); if (j.message) m += ' · ' + j.message; } catch (e) {} throw new Error(m); }
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+const cloudPull = () => cloudRPC('get_progresso', { p_code: CL.code });
+const cloudPush = () => cloudRPC('set_progresso', { p_code: CL.code, p_data: { state: S, questions: Q } });
+function applyRemote(remote) {
+  S = Object.assign(defaultState(), remote.state); S.settings = Object.assign(defaultState().settings, remote.state.settings || {});
+  store.set('state', S);
+  if (Array.isArray(remote.questions) && remote.questions.length) setQuestions(remote.questions);
+  applyTheme();
+}
+function cloudDone(err) {
+  CL.err = err ? String(err.message || err).slice(0, 140) : '';
+  if (!err) CL.last = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  store.set('cloud', CL);
+}
+async function cloudSync(loud) {
+  if (!cloudOn() || cloudBusy || SIM) return;
+  cloudBusy = true;
+  try {
+    const remote = await cloudPull(), rt = remote && remote.state ? remote.state.updatedAt || 0 : 0;
+    if (rt > (S.updatedAt || 0) + 1000) { applyRemote(remote); if (!LS) render(); if (loud) toast('Progresso baixado da nuvem'); }
+    else if (!remote || (S.updatedAt || 0) > rt) { await cloudPush(); if (loud) toast('Progresso enviado para a nuvem'); }
+    else if (loud) toast('Tudo sincronizado');
+    cloudDone();
+  } catch (e) { cloudDone(e); if (loud) toast('Não consegui sincronizar. Veja o erro em Ajustes.'); }
+  cloudBusy = false;
+  if (loud && tab === 'ajustes' && !LS && !SIM) render();
+}
+let cloudT;
+function cloudSoon() { if (!cloudOn()) return; clearTimeout(cloudT); cloudT = setTimeout(() => cloudSync(false), 4000); }
+async function cloudConnect() {
+  const url = $('#cl-url').value.trim().replace(/\/+$/, ''), key = $('#cl-key').value.trim(), code = $('#cl-code').value.trim();
+  if (!/^https:\/\/.+/.test(url)) return toast('A URL precisa começar com https://');
+  if (key.length < 20) return toast('Cole a chave pública (anon key) do Supabase');
+  if (code.length < 16) return toast('O código precisa ter pelo menos 16 caracteres. Toque em GERAR.');
+  const first = CL.code !== code || CL.url !== url;
+  CL = Object.assign(CL, { url, key, code }); store.set('cloud', CL);
+  if (!first) return cloudSync(true);
+  toast('Conectando…');
+  try {
+    const remote = await cloudPull();
+    if (remote && remote.state) {
+      cloudPending = remote;
+      modal(`${capi(80)}<h3>Achei progresso na nuvem</h3><p>Esse código já tem um progresso salvo (${remote.state.xp || 0} XP). Qual você quer manter?</p>
+        <button class="btn" data-act="cl-use-remote">USAR O DA NUVEM</button><button class="btn ghost" data-act="cl-use-local">USAR O DESTE APARELHO</button>`);
+      return;
+    }
+    await cloudPush(); cloudDone(); toast('Conectado! Progresso enviado para a nuvem.');
+  } catch (e) { cloudDone(e); toast('Não consegui conectar. Veja o erro em Ajustes.'); }
+  render();
+}
+
+/* ---------- tema ---------- */
+function applyTheme() {
+  const t = S.settings.theme || 'auto';
+  const dark = t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#11161F' : '#ffffff';
+}
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch (e) {}
 
 /* ---------- ações ---------- */
 const A = {
@@ -746,6 +983,45 @@ const A = {
   'hearts-info': () => { regenHearts(); sheet(`<div style="text-align:center"><div class="big-ic red">${I('heart')}</div><h3>${S.hearts} de ${MAX_HEARTS} vidas</h3>
       <p>${S.hearts >= MAX_HEARTS ? 'Vidas cheias!' : `Próxima vida em ${minutesToHeart()} min.`} Cada erro em lição custa uma vida. Revisar o caderno de erros não custa e devolve vidas.</p></div>
       <button class="btn" data-act="close-overlay">OK</button>`); },
+  'claim': b => {
+    const k = weekKey(), id = b.dataset.id, c = weekChallenges().find(x => x.id === id);
+    if (!c || c.claimed || c.v < c.n) return;
+    S.claimed[k + ':' + id] = true; addXP(WEEK_XP);
+    let msg = `+${WEEK_XP} XP!`;
+    if (weekChallenges().every(x => x.claimed) && !S.claimed[k + ':all']) {
+      S.claimed[k + ':all'] = true;
+      if (S.freezes < MAX_FREEZES) { S.freezes++; msg = `+${WEEK_XP} XP e um protetor de foguinho!`; } else { addXP(100); msg = `+${WEEK_XP} XP e +100 XP de bônus!`; }
+    }
+    save(); sound('win'); confetti(); render(); toast(msg);
+  },
+  'f-n': b => { F.n = +b.dataset.n; render(); },
+  'f-start': () => startSession('practice', shuffle(filterQs()).slice(0, F.n)),
+  'topic-practice': b => { const [m, ...a] = b.dataset.k.split('|'); startSession('practice', shuffle(Q.filter(q => q.materia === m && q.assunto === a.join('|'))).slice(0, 10)); },
+  'sim-start': b => { const n = +b.dataset.n; modal(`${capi(80)}<h3>Simulado de ${n} questões</h3><p>Tempo: <b>${fmtTime(n * SIM_SEC_PER_Q)}</b>. Você pode pular e voltar às questões. A correção aparece só quando você entregar.</p>
+      <button class="btn" data-act="sim-go-start" data-n="${n}">COMEÇAR</button><button class="link" data-act="close-overlay">Agora não</button>`); },
+  'sim-go-start': b => { closeOverlay(); startSim(+b.dataset.n); },
+  'sim-pick': b => { SIM.ans[SIM.idx] = b.dataset.v; renderSim(); },
+  'sim-clear': () => { delete SIM.ans[SIM.idx]; renderSim(); },
+  'sim-prev': () => { if (SIM.idx > 0) { SIM.idx--; renderSim(); } },
+  'sim-next': () => { if (SIM.idx < SIM.qs.length - 1) { SIM.idx++; renderSim(); } },
+  'sim-go': b => { SIM.idx = +b.dataset.i; SIM.grid = false; renderSim(); },
+  'sim-grid': () => { SIM.grid = !SIM.grid; renderSim(); },
+  'sim-end': () => { const left = SIM.qs.length - Object.keys(SIM.ans).length; modal(`${capi(80)}<h3>Entregar o simulado?</h3><p>${left ? `Você deixou <b>${left}</b> ${plural(left, 'questão', 'questões')} em branco.` : 'Você respondeu todas as questões.'}</p>
+      <button class="btn" data-act="sim-finish">ENTREGAR</button><button class="link" data-act="sim-back">Voltar à prova</button>`); },
+  'sim-back': () => renderSim(),
+  'sim-finish': () => finishSim(false),
+  'sim-quit': () => modal(`${capi(80, '', 'sad')}<h3>Sair do simulado?</h3><p>Suas respostas serão perdidas e nada será contado.</p>
+      <button class="btn" data-act="sim-back">CONTINUAR A PROVA</button><button class="link" style="color:var(--red)" data-act="sim-abort">Sair</button>`),
+  'sim-abort': () => { clearInterval(SIM.timer); SIM = null; closeOverlay(); render(); },
+  'sim-review': () => { SIM.review = !SIM.review; renderSimResult(); },
+  'sim-close': () => { SIM = null; closeOverlay(); if (celebrateGoal) { celebrateGoal = false; streakScreen(); } else render(); },
+  'theme': b => { S.settings.theme = b.dataset.v; save(); applyTheme(); render(); },
+  'cl-gen': () => { const a = new Uint8Array(18); crypto.getRandomValues(a); $('#cl-code').value = 'gab-' + Array.from(a, x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join(''); },
+  'cl-save': () => cloudConnect(),
+  'cl-copy': () => { try { navigator.clipboard.writeText(CL.code).then(() => toast('Código copiado'), () => toast(CL.code)); } catch (e) { toast(CL.code); } },
+  'cl-off': () => { CL = { url: CL.url, key: CL.key, code: '', last: '', err: '' }; store.set('cloud', CL); render(); toast('Nuvem desconectada neste aparelho'); },
+  'cl-use-remote': () => { if (cloudPending) applyRemote(cloudPending); cloudPending = null; cloudDone(); closeOverlay(); render(); toast('Progresso da nuvem carregado'); },
+  'cl-use-local': async () => { cloudPending = null; closeOverlay(); try { await cloudPush(); cloudDone(); toast('Progresso deste aparelho enviado'); } catch (e) { cloudDone(e); toast('Não consegui enviar.'); } render(); },
   'onb-next': () => { onbStep++; render(); },
   'onb-goal': b => { S.settings.goal = +b.dataset.n; save(); render(); },
   'onb-exam': () => { S.settings.exam = $('#onbExam').value; S.settings.examName = $('#onbExamName').value.trim(); save(); onbStep++; render(); },
@@ -760,11 +1036,17 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.toggle) { S.settings[t.dataset.toggle] = t.checked; save(); if (t.dataset.toggle === 'hearts') render(); }
+  else if (t.id && t.id.startsWith('f-')) { const k = t.id.slice(2); F[k] = t.value; if (k === 'materia') F.assunto = ''; render(); }
   else if (t.id === 'hour') { S.settings.hour = +t.value; save(); toast('Toque em "Atualizar widget" para aplicar'); }
   else if (t.id === 'csvFile' && t.files[0]) { const r = new FileReader(); r.onload = () => applyImport(String(r.result)); r.readAsText(t.files[0], 'utf-8'); t.value = ''; }
   else if (t.id === 'backupFile' && t.files[0]) { const r = new FileReader(); r.onload = () => importBackup(String(r.result)); r.readAsText(t.files[0]); t.value = ''; }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !LS) { regenHearts(); applyFreezes(); render(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (cloudOn()) { clearTimeout(cloudT); cloudSync(false); } return; }
+  if (!LS && !SIM) { regenHearts(); applyFreezes(); render(); }
+  if (SIM) simTick();
+  cloudSync(false);
+});
 
 /* ---------- início ---------- */
 async function init() {
@@ -772,9 +1054,12 @@ async function init() {
   if (saved) { S = Object.assign(defaultState(), saved); S.settings = Object.assign(defaultState().settings, saved.settings || {}); }
   const qs = store.get('questions', null);
   if (Array.isArray(qs) && qs.length) setQuestions(qs); else await loadDefaultQuestions();
+  if (!S.customQuestions && !S.settings.sheetUrl && (S.bankVersion || 0) < BANK_VERSION) { await loadDefaultQuestions(); S.bankVersion = BANK_VERSION; save(true); }
+  applyTheme();
   if (!S.heartsV3) { S.hearts = MAX_HEARTS; S.heartsAt = Date.now(); S.heartsV3 = true; save(); }
   regenHearts(); applyFreezes(); render();
   if (S.settings.sheetUrl && S.lastSheetSync !== dkey() && navigator.onLine !== false) importFromSheet(S.settings.sheetUrl, true);
+  if (cloudOn()) cloudSync(false);
   if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js'); } catch (e) {} }
 }
 init();
