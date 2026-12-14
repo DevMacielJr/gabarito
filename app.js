@@ -4,7 +4,7 @@
 {
 const LESSON_SIZE = 5, MAX_HEARTS = 20, HEART_MIN = 30, XP_Q = 10, XP_RETRY = 5, XP_PERFECT = 10;
 const MAX_FREEZES = 2;
-const BANK_VERSION = 3, SIM_SEC_PER_Q = 180, WEEK_XP = 50;
+const BANK_VERSION = 4, SIM_SEC_PER_Q = 180, WEEK_XP = 50;
 const SCRIPT_NAME = 'Gabarito'; // nome do script no app Scriptable
 const UNIT_COLORS = [['#2BB673','#1E9158'],['#2F9BFF','#1777D1'],['#9B5DE5','#7A3FC4'],['#FF9F1C','#D97F00'],['#F15BB5','#C93A92'],['#00BBA7','#00917F']];
 const OFFSETS = [0, 48, 72, 48, 0, -48, -72, -48];
@@ -656,6 +656,7 @@ function renderLesson(comboMsg) {
     const sub = LS.ok ? (LS.combo >= 3 ? `${LS.combo} seguidas! A Capi está orgulhosa.` : ['A Capi aprovou!', 'Tá ficando craque!', 'Mais um passo rumo à posse.', 'Isso é nível de aprovado.'][seed % 4])
       : ['Quase! Leia o comentário e bora.', 'Errar aqui é acertar na prova.', 'Calma, essa volta na revisão.', 'Faz parte. A próxima é sua!'][seed % 4];
     foot = `<div class="l-foot ${LS.ok ? 'ok' : 'bad'}"><div class="fb-row">${capi(58, LS.ok ? 'cheer' : 'shake', LS.ok ? 'happy' : 'sad')}<div class="fb-main"><div class="fb-title">${LS.ok ? I('check-circle') + ' ' + praise : I('x-circle') + ' Resposta certa: ' + right}</div><div class="fb-sub">${sub}</div></div></div>
+      ${!LS.ok && q.type === 'me' && q.alts.find(x => x.l === q.gab) ? `<div class="fb-ans"><b>${q.gab})</b> ${esc(q.alts.find(x => x.l === q.gab).t)}</div>` : ''}
       ${q.com ? `<div class="fb-com">${fmt(q.com)}</div>` : ''}<button class="btn" data-act="next">CONTINUAR</button></div>`;
   }
   const kind = LS.mode === 'review' ? 'REVISÃO DE ERROS' : LS.mode === 'practice' ? 'TREINO' : (q.type === 'ce' ? 'JULGUE O ITEM' : 'ESCOLHA A ALTERNATIVA');

@@ -131,7 +131,7 @@ Salve a planilha como CSV no app Arquivos e use **Ajustes → Importar arquivo .
 - O seu progresso não se perde quando você acrescenta questões novas no fim de um assunto.
 
 > O app vem com dois bancos de **exemplos autorais** (não são questões oficiais de provas), que você troca em **Ajustes → Minhas questões**:
-> - **IBGE Recenseador** (padrão, 118 questões): Língua Portuguesa, Matemática e Conhecimentos Técnicos, no formato da Cesgranrio (5 alternativas), seguindo o conteúdo do edital nº 03/2026. Os Conhecimentos Técnicos foram escritos a partir do edital; a prova cobra a apostila da Cesgranrio, então estude por ela também.
+> - **IBGE Recenseador** (padrão, 235 questões): Língua Portuguesa, Matemática e Conhecimentos Técnicos, no formato da Cesgranrio (5 alternativas), seguindo o conteúdo do edital nº 03/2026. Os Conhecimentos Técnicos (147 questões) foram escritos a partir da apostila oficial "Conhecimentos básicos para o 12º Censo Agro", já com a retificação de 04/12/2026, e do edital.
 > - **Geral** (150 questões): Português, Direito Constitucional, Direito Administrativo, Raciocínio Lógico e Informática.
 
 ---
