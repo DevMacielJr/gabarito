@@ -1,0 +1,16 @@
+{
+  "name": "gabarito",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Trilha diária de questões de concurso, instalável no celular (PWA), com widget para iPhone.",
+  "license": "MIT",
+  "scripts": {
+    "start": "python3 -m http.server 8765",
+    "test": "playwright test",
+    "lighthouse": "node tools/lighthouse.js"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.63.0"
+  }
+}
